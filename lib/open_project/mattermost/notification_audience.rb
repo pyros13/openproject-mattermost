@@ -4,7 +4,9 @@ module OpenProject
   module Mattermost
     # Decides who gets a Mattermost DM the same way OpenProject decides who
     # gets an in-app notification. Project settings override the global row.
-    # The person who made the change is never included.
+    # The task creator is treated as a watcher, because OpenProject puts the
+    # owner on the watcher list by default. Their own comment text is still
+    # not copied back; the card and field changes are.
     class NotificationAudience
       DEFAULT = {
         "assignee" => true,
@@ -32,7 +34,6 @@ module OpenProject
 
       def self.allow?(user, work_package, journal, setting)
         return false if user.nil?
-        return false if actor?(user, journal)
 
         chosen = setting.nil? ? DEFAULT : setting
         reasons(user, work_package, journal).any? { |flag| on?(chosen, flag) }
