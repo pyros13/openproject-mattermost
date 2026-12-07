@@ -74,6 +74,8 @@ module OpenProject
       def thread_message(journal, classified, skip_notes: false, skip_files: false)
         author = classified.author_name.presence || "Someone"
         if classified.opened?
+          return if skip_notes
+
           return "Opened by **#{author}**"
         end
 
@@ -142,7 +144,7 @@ module OpenProject
         elsif work_package.respond_to?(:percentage_done) && work_package.percentage_done
           "#{work_package.percentage_done}%"
         else
-          "—"
+          "\u2014"
         end
       end
 
@@ -195,12 +197,12 @@ module OpenProject
         return if from_s == to_s
 
         if key_s == "description" || key_s.end_with?("_description")
-          return "**#{human_key(key_s)}**  #{to_s}" if from_s == "—"
+          return "**#{human_key(key_s)}**  #{to_s}" if from_s == "\u2014"
 
-          return "**#{human_key(key_s)}**  #{from_s} → #{to_s}"
+          return "**#{human_key(key_s)}**  #{from_s} \u2192 #{to_s}"
         end
 
-        "**#{human_key(key_s)}**  #{from_s} → #{to_s}"
+        "**#{human_key(key_s)}**  #{from_s} \u2192 #{to_s}"
       end
 
       def human_key(key)
@@ -214,7 +216,7 @@ module OpenProject
       end
 
       def human_value(key, value)
-        return "—" if value.nil? || value == ""
+        return "\u2014" if value.nil? || value == ""
         return "Yes" if value == true || value == "t" || value == "true"
         return "No" if value == false || value == "f" || value == "false"
 
@@ -244,8 +246,8 @@ module OpenProject
         end
 
         text = self.class.plain_text(value.to_s)
-        text = "#{text[0, 180]}…" if text.length > 180
-        text.presence || "—"
+        text = "#{text[0, 180]}\u2026" if text.length > 180
+        text.presence || "\u2014"
       end
 
       def lookup_record(class_names, id)
