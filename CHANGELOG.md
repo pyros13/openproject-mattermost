@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.3 — 2026-12-07
+
+- The task creator receives the Mattermost card, including when they created the task. The owner is treated as a watcher, which is OpenProject's default, so later changes reach them too. A comment is still not copied back to the person who wrote it.
+
 ## 1.3.2 — 2026-12-07
 
 - A comment is still not copied back to the person who wrote it, but their Mattermost card is updated when they change status or other fields.
