@@ -5,7 +5,8 @@ module OpenProject
     # Candidate people for a private Mattermost message: author, assignee,
     # accountable, watchers, project members, shares, and groups of those.
     # `notified` keeps only the people whose OpenProject notification
-    # settings would include this journal. The author of the change is removed.
+    # settings would include this journal. The task creator counts as a
+    # watcher. Their own comment is omitted later; the card is not.
     class Recipients
       Member = Struct.new(:user, :username, keyword_init: true)
 
@@ -59,12 +60,27 @@ module OpenProject
         if work_package.respond_to?(:watcher_users)
           list.concat Array(work_package.watcher_users)
         end
-        if list.empty? && work_package.respond_to?(:watchers)
+        if work_package.respond_to?(:watchers)
           Array(work_package.watchers).each do |watcher|
-            list.concat expand(watcher.try(:user) || watcher)
+            list.concat expand(watcher.try(:user) || watcher.try(:principal) || watcher)
           end
         end
+        list.concat watcher_records(work_package)
+        # OpenProject adds the task creator to the watcher list by default.
+        # Count them even when that row is not visible yet.
+        list.concat expand(work_package.try(:author))
         list
+      rescue StandardError
+        expand(work_package.try(:author))
+      end
+
+      def self.watcher_records(work_package)
+        return [] unless defined?(::Watcher) && work_package.try(:id)
+
+        types = ["WorkPackage", work_package.class.name].uniq
+        ::Watcher.where(watchable_type: types, watchable_id: work_package.id).filter_map do |watcher|
+          watcher.try(:user) || watcher.try(:principal)
+        end
       rescue StandardError
         []
       end
