@@ -28,13 +28,26 @@ RSpec.describe OpenProject::Mattermost::NotificationAudience do
 
   it "keeps anyone who enabled comments" do
     comment = journal(user_id: 1, notes: "hello")
-    setting = described_class::DEFAULT.merge("work_package_commented" => true)
-    expect(described_class.allow?(member, work_package, comment, setting)).to be true
+    expect(described_class.allow?(member, work_package, comment, setting = described_class::DEFAULT.merge("work_package_commented" => true))).to be true
   end
 
-  it "does not notify the person who made the change" do
+  it "still includes the assignee who made the change so their card updates" do
     comment = journal(user_id: 2, notes: "hello")
-    expect(described_class.allow?(assignee, work_package, comment, described_class::DEFAULT)).to be false
+    expect(described_class.allow?(assignee, work_package, comment, described_class::DEFAULT)).to be true
+  end
+
+  it "sends the opening card to the task creator" do
+    creator = OpenStruct.new(id: 3, login: "maya")
+    wp = OpenStruct.new(id: 10, author: creator, assigned_to: assignee, watchers: [], members: [])
+    created = journal(user_id: 3, version: 1)
+    expect(described_class.allow?(creator, wp, created, described_class::DEFAULT)).to be true
+  end
+
+  it "sends later changes to the owner who is a watcher by default" do
+    creator = OpenStruct.new(id: 3, login: "maya")
+    wp = OpenStruct.new(id: 10, author: creator, assigned_to: assignee, watchers: [], members: [])
+    change = journal(user_id: 9, details: { "status_id" => [1, 2] })
+    expect(described_class.allow?(creator, wp, change, described_class::DEFAULT)).to be true
   end
 
   it "keeps a status watcher only when processed is enabled" do
