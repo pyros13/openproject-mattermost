@@ -50,6 +50,24 @@ module OpenProject
         request(:get, "/users/#{user_id}")
       end
 
+      def file_info(file_id)
+        request(:get, "/files/#{file_id}/info")
+      end
+
+      def download_file(file_id)
+        uri = api_uri("/files/#{file_id}")
+        http = build_http(uri)
+        http.read_timeout = 60
+        req = Net::HTTP::Get.new(uri)
+        req["Authorization"] = "Bearer #{@bot_token}"
+        res = http.request(req)
+        unless res.is_a?(Net::HTTPSuccess)
+          raise Error, "Mattermost #{res.code}: file download failed"
+        end
+
+        res.body
+      end
+
       def channel_posts(channel_id, since_ms:)
         request(:get, "/channels/#{channel_id}/posts?since=#{since_ms.to_i}&per_page=100")
       end

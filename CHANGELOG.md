@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2 — 2026-12-07
+
+- A comment is still not copied back to the person who wrote it, but their Mattermost card is updated when they change status or other fields.
+- Files posted in a Mattermost thread are saved on the work package. The other threads get the file. It is not posted again into the thread it came from.
+
 ## 1.3.1 — 2026-12-07
 
 - Administration → Mattermost shows the loaded plugin version and has a Check plugin version button. It compares the running process with `version.rb` on disk. Administration → Plugins stays on the old number until the web and worker processes are restarted.

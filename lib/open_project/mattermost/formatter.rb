@@ -71,7 +71,7 @@ module OpenProject
         }
       end
 
-      def thread_message(journal, classified)
+      def thread_message(journal, classified, skip_notes: false, skip_files: false)
         author = classified.author_name.presence || "Someone"
         if classified.opened?
           return "Opened by **#{author}**"
@@ -79,7 +79,7 @@ module OpenProject
 
         work_package = journal.try(:journable)
         parts = []
-        parts << classified.notes if classified.notes.present?
+        parts << classified.notes if classified.notes.present? && !skip_notes
 
         classified.thread_details.each do |key, change|
           next if Classifier.attachment_key?(key)
@@ -89,13 +89,15 @@ module OpenProject
           parts << line if line.present?
         end
 
-        Array(classified.try(:removed_filenames)).each do |name|
-          parts << "Removed **#{name}**"
-        end
+        unless skip_files
+          Array(classified.try(:removed_filenames)).each do |name|
+            parts << "Removed **#{name}**"
+          end
 
-        classified.attachments.each do |att|
-          name = att.try(:filename) || att.try(:name) || "file"
-          parts << "Attached **#{name}**"
+          classified.attachments.each do |att|
+            name = att.try(:filename) || att.try(:name) || "file"
+            parts << "Attached **#{name}**"
+          end
         end
 
         return if parts.empty?

@@ -180,6 +180,8 @@ module OpenProject
         if setting.notify_users?
           if inbound
             list.concat(existing_dm_destinations(work_package, setting))
+          else
+            list.concat(author_card_destinations(work_package, journal, setting))
           end
           members = Recipients.notified(work_package, journal)
           self.class.log(
@@ -206,6 +208,15 @@ module OpenProject
             "destinations WP ##{work_package.id} inbound=#{inbound ? 'yes' : 'no'} " \
             "#{kept.map { |dest| "#{dest.kind}:#{dest.username || dest.channel_id}" }.join(', ').presence || '(none)'}"
           )
+        end
+      end
+
+      def author_card_destinations(work_package, journal, setting)
+        author_id = journal.try(:user_id) || journal.try(:user).try(:id)
+        author_name = Recipients.username_for(journal.try(:user))
+        existing_dm_destinations(work_package, setting).select do |dest|
+          (author_id.present? && dest.op_user_id.to_i == author_id.to_i) ||
+            (author_name.present? && dest.username.to_s.casecmp?(author_name))
         end
       end
 
@@ -341,9 +352,11 @@ module OpenProject
         end
 
         if this.thread? && mapping.post_id.present?
-          text = formatter.thread_message(journal, this)
+          from_author = Inbound.author_destination?(dest, journal)
+          hide_files = inbound_for_deliver?(journal) && from_author
+          text = formatter.thread_message(journal, this, skip_notes: from_author, skip_files: hide_files)
           if text.present?
-            file_ids = upload_attachments(client, dest.channel_id, this.attachments)
+            file_ids = hide_files ? [] : upload_attachments(client, dest.channel_id, this.attachments)
             client.create_post(
               channel_id: dest.channel_id,
               message: text,
@@ -351,12 +364,20 @@ module OpenProject
               file_ids: file_ids
             )
             self.class.log("thread WP ##{work_package.id} #{label}: #{text.lines.first.to_s.strip}")
+          elsif from_author
+            self.class.log("skip echo comment WP ##{work_package.id} #{label}")
           end
         end
 
         persist_snapshot(mapping, journal, work_package, write_card: card_missing || this.bump? || stale_card)
       rescue StandardError => e
         self.class.log_error("deliver WP ##{work_package.id} #{dest.kind} #{dest.username}", e)
+      end
+
+      def inbound_for_deliver?(journal)
+        Inbound.record_for(journal)
+      rescue StandardError
+        nil
       end
 
       def snapshot_for(mapping, journal)

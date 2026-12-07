@@ -11,7 +11,17 @@ module OpenProject
         return unless defined?(::MattermostInboundPost)
         return unless ::MattermostInboundPost.table_exists?
 
-        ::MattermostInboundPost.find_by(journal_id: journal.id)
+        ::MattermostInboundPost.find_by(journal_id: journal.id) ||
+          find_by_journal_list(journal.id)
+      rescue StandardError
+        nil
+      end
+
+      def self.find_by_journal_list(journal_id)
+        return unless ::MattermostInboundPost.column_exists?(:journal_ids)
+
+        token = ",#{journal_id},"
+        ::MattermostInboundPost.where("journal_ids LIKE ?", "%#{token}%").first
       rescue StandardError
         nil
       end
@@ -24,26 +34,46 @@ module OpenProject
         row = mark[:row] || ::MattermostInboundPost.find_by(mm_post_id: mark[:post_id])
         return unless row
 
-        row.update!(
-          journal_id: journal.id,
-          op_user_id: journal.try(:user_id) || row.op_user_id,
-          channel_id: mark[:channel_id] || row.channel_id
-        )
+        row.update!(inbound_journal_attrs(row, journal.id, mark))
       rescue StandardError => e
         Dispatcher.log_error("stamp inbound journal #{journal.try(:id)}", e)
       end
 
-      # True when this destination is the person who wrote the comment, or
-      # the Mattermost thread they wrote it in.
-      def self.echo?(dest, journal, inbound)
-        author_id = journal.try(:user_id) || journal.try(:user).try(:id)
-        if dest.kind == "dm"
-          return true if author_id.present? && dest.op_user_id.to_i == author_id.to_i
+      def self.inbound_journal_attrs(row, journal_id, mark)
+        attrs = {
+          op_user_id: mark[:user_id] || row.op_user_id,
+          channel_id: mark[:channel_id] || row.channel_id
+        }
+        ids = remembered_ids(row)
+        ids << journal_id.to_s unless ids.include?(journal_id.to_s)
+        attrs[:journal_id] = ids.first
+        attrs[:journal_ids] = ",#{ids.join(',')}," if row.has_attribute?(:journal_ids)
+        attrs
+      end
 
-          author_name = Recipients.username_for(journal.try(:user))
-          return true if author_name.present? && dest.username.to_s.casecmp?(author_name)
+      def self.remembered_ids(row)
+        ids = []
+        ids << row.journal_id.to_s if row.journal_id.present?
+        if row.has_attribute?(:journal_ids)
+          ids.concat row.journal_ids.to_s.split(",").reject(&:blank?)
         end
+        ids.uniq
+      end
+
+      # True only for the Mattermost thread the person just typed in.
+      # Their own card still receives status and field updates.
+      def self.echo?(dest, _journal, inbound)
         inbound && inbound.try(:channel_id).present? && dest.channel_id == inbound.channel_id
+      end
+
+      def self.author_destination?(dest, journal)
+        return false unless dest.try(:kind).to_s == "dm"
+
+        author_id = journal.try(:user_id) || journal.try(:user).try(:id)
+        return true if author_id.present? && dest.op_user_id.to_i == author_id.to_i
+
+        author_name = Recipients.username_for(journal.try(:user))
+        author_name.present? && dest.username.to_s.casecmp?(author_name)
       end
 
       def self.pull!
@@ -118,7 +148,8 @@ module OpenProject
         return :skip if ::MattermostInboundPost.exists?(mm_post_id: post["id"])
 
         message = post["message"].to_s.strip
-        return :skip if message.blank?
+        files = post_files(client, post)
+        return :skip if message.blank? && files.empty?
 
         mapping = find_mapping(post["root_id"])
         unless mapping
@@ -145,19 +176,41 @@ module OpenProject
           work_package: work_package,
           op_user_id: user.id
         )
-        saved = add_comment(work_package, user, message, row)
+        saved = add_activity(work_package, user, message, files, row)
         unless saved
           row.destroy
           return :retry
         end
 
-        journal = work_package.journals.order(:id).last if work_package.respond_to?(:journals)
-        row.update!(journal_id: journal.id) if journal && row.journal_id.blank?
-        Dispatcher.log("inbound WP ##{work_package.id} comment from OP user #{user.id} post #{post['id']}")
+        Dispatcher.log(
+          "inbound WP ##{work_package.id} from OP user #{user.id} post #{post['id']} files=#{files.size}"
+        )
         :imported
       rescue StandardError => e
         Dispatcher.log_error("inbound post #{post['id']}", e)
         :retry
+      end
+
+      def self.post_files(client, post)
+        listed = Array(post.dig("metadata", "files"))
+        if listed.empty?
+          listed = Array(post["file_ids"]).map { |id| { "id" => id } }
+        end
+        listed.filter_map do |info|
+          info = info.stringify_keys if info.respond_to?(:stringify_keys)
+          id = info["id"].to_s
+          next if id.blank?
+
+          if info["name"].blank?
+            begin
+              info = client.file_info(id)
+            rescue StandardError => e
+              Dispatcher.log_error("inbound file info #{id}", e)
+              info = { "id" => id, "name" => "file" }
+            end
+          end
+          info
+        end
       end
 
       def self.find_mapping(root_id)
@@ -186,15 +239,95 @@ module OpenProject
         nil
       end
 
-      def self.add_comment(work_package, user, text, row)
+      def self.add_activity(work_package, user, text, files, row)
         Thread.current[:mattermost_inbound] = {
           post_id: row.mm_post_id,
           channel_id: row.channel_id,
+          user_id: user.id,
           row: row
         }
-        run_as(user) { write_note(work_package, user, text) }
+        noted = text.present? ? run_as(user) { write_note(work_package, user, text) } : true
+        return false unless noted
+
+        files.each do |info|
+          run_as(user) { attach_file(work_package, user, info) }
+        end
+        true
       ensure
         Thread.current[:mattermost_inbound] = nil
+      end
+
+      def self.attach_file(work_package, user, info)
+        name = File.basename(info["name"].to_s)
+        name = "file" if name.blank? || name == "." || name == ".."
+        bytes = ::Mattermost::BotConfig.client.download_file(info["id"])
+        return if bytes.blank?
+
+        ext = File.extname(name)
+        tmp = nil
+        tmp = Tempfile.new(["mattermost", ext])
+        tmp.binmode
+        tmp.write(bytes)
+        tmp.rewind
+        uploaded = uploaded_file(tmp, name, info["mime_type"])
+        saved = create_attachment(work_package, user, uploaded, name, info["mime_type"])
+        Dispatcher.log("inbound file WP ##{work_package.id} #{name} saved=#{saved}")
+        saved
+      rescue StandardError => e
+        Dispatcher.log_error("inbound file WP ##{work_package.id} #{info['name']}", e)
+        false
+      ensure
+        tmp&.close!
+      end
+
+      def self.uploaded_file(tempfile, name, mime)
+        if defined?(ActionDispatch::Http::UploadedFile)
+          ActionDispatch::Http::UploadedFile.new(
+            tempfile: tempfile,
+            filename: name,
+            type: mime.presence || "application/octet-stream"
+          )
+        else
+          tempfile
+        end
+      end
+
+      def self.create_attachment(work_package, user, file, name, mime)
+        if defined?(::Attachments::CreateService)
+          result = invoke_attachment(work_package, user, file, name, mime)
+          if result.respond_to?(:success?)
+            unless result.success?
+              errors = result.respond_to?(:errors) ? result.errors.full_messages.join(", ") : "failed"
+              Dispatcher.log("inbound file rejected WP ##{work_package.id}: #{errors}")
+              return false
+            end
+            return true
+          end
+          return true if result
+        end
+
+        attachment = ::Attachment.new(container: work_package, author: user, filename: name, content_type: mime)
+        attachment.file = file
+        attachment.save
+      rescue StandardError => e
+        Dispatcher.log_error("inbound attachment WP ##{work_package.id}", e)
+        false
+      end
+
+      def self.invoke_attachment(work_package, user, file, name, mime)
+        args = {
+          file: file,
+          filename: name,
+          content_type: mime,
+          description: "",
+          container: work_package
+        }
+        service = begin
+          ::Attachments::CreateService.new(user: user, container: work_package)
+        rescue ArgumentError
+          ::Attachments::CreateService.new(user: user)
+        end
+        service.call(args)
       end
 
       def self.run_as(user)

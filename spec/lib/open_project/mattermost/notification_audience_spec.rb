@@ -52,13 +52,21 @@ RSpec.describe OpenProject::Mattermost::Inbound do
     OpenStruct.new(kind: kind, channel_id: channel_id, op_user_id: op_user_id, username: "maya")
   end
 
-  it "does not echo a private reply to the author or that DM" do
+  it "does not post a reply back into the thread it was typed in" do
     inbound = OpenStruct.new(channel_id: "dm-1")
     author = dest("dm", "dm-1", 1)
     other = dest("dm", "dm-2", 2)
     other.username = "luca"
     expect(described_class.echo?(author, journal, inbound)).to be true
     expect(described_class.echo?(other, journal, inbound)).to be false
+    expect(described_class.author_destination?(author, journal)).to be true
+    expect(described_class.author_destination?(other, journal)).to be false
+  end
+
+  it "still delivers a status change to the person who made it" do
+    author = dest("dm", "dm-1", 1)
+    expect(described_class.echo?(author, journal, nil)).to be false
+    expect(described_class.author_destination?(author, journal)).to be true
   end
 
   it "does not echo a channel reply into the same channel, but still reaches other DMs" do
