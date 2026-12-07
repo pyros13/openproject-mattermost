@@ -67,6 +67,7 @@ module OpenProject
       initializer "openproject_mattermost.notifications" do |app|
         app.config.after_initialize do
           OpenProject::Mattermost::Engine.subscribe_mattermost_notifications!
+          OpenProject::Mattermost::Engine.boot_reader!
           msg = "[mattermost] #{OpenProject::Mattermost::VERSION} subscribed " \
                 "aggregated_work_package_journal_ready, journal_created, attachment_created"
           Rails.logger.info(msg) if defined?(Rails) && Rails.logger
@@ -87,6 +88,16 @@ module OpenProject
                           dependent: :delete,
                           inverse_of: :project
         end
+      end
+
+      def self.boot_reader!
+        return unless defined?(::Mattermost::ReadThreadsJob)
+        return unless defined?(::MattermostInboundPost)
+        return unless ::MattermostInboundPost.table_exists?
+
+        ::Mattermost::ReadThreadsJob.ensure_scheduled!
+      rescue StandardError => e
+        Dispatcher.log_error("schedule reader", e)
       end
 
       def self.subscribe_mattermost_notifications!

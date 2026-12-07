@@ -10,6 +10,8 @@ module Mattermost
 
     def show
       @settings = plugin_settings
+      @plugin_version = OpenProject::Mattermost::VERSION
+      @plugin_root = OpenProject::Mattermost::Engine.root.to_s
     end
 
     def update
@@ -35,6 +37,25 @@ module Mattermost
       redirect_to mattermost_admin_settings_path
     end
 
+    def version
+      loaded = OpenProject::Mattermost::VERSION
+      disk, path = disk_version
+      if disk.present? && disk != loaded
+        flash[:error] = I18n.t(
+          :error_mattermost_version_mismatch,
+          loaded: loaded,
+          disk: disk,
+          path: path
+        )
+      else
+        flash[:notice] = I18n.t(:notice_mattermost_version, version: loaded, path: path)
+      end
+    rescue StandardError => e
+      flash[:error] = "#{e.class}: #{e.message}"
+    ensure
+      redirect_to mattermost_admin_settings_path
+    end
+
     private
 
     def plugin_settings
@@ -43,6 +64,16 @@ module Mattermost
 
     def settings_params
       params.require(:settings).permit(:server_url, :bot_token, :bot_name).to_h.stringify_keys
+    end
+
+    def disk_version
+      root = OpenProject::Mattermost::Engine.root
+      file = File.join(root.to_s, "lib/open_project/mattermost/version.rb")
+      text = File.read(file)
+      found = text[/VERSION\s*=\s*"([^"]+)"/, 1]
+      [found, file]
+    rescue StandardError
+      [nil, OpenProject::Mattermost::Engine.root.to_s]
     end
   end
 end

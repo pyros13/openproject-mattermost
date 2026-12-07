@@ -4,6 +4,11 @@
   <p class="op-toast -info">
     <%= t(:help_mattermost_one_bot_many_channels) %>
   </p>
+  <p>
+    <strong><%= t(:label_mattermost_version) %>:</strong>
+    <%= @plugin_version %>
+    <span class="form--field-instructions"><%= @plugin_root %></span>
+  </p>
 </section>
 
 <%= styled_form_tag({ action: :update }, method: :patch) do %>
@@ -61,6 +66,14 @@
     <% end %>
   </section>
   <%= styled_button_tag t(:button_save), class: "-primary" %>
+<% end %>
+
+<%= styled_form_tag({ controller: "/mattermost/admin_settings", action: :version }, method: :post) do %>
+  <section class="form--section">
+    <h2><%= t(:label_mattermost_version) %></h2>
+    <p class="form--field-instructions"><%= t(:help_mattermost_version) %></p>
+    <%= styled_button_tag t(:button_mattermost_check_version) %>
+  </section>
 <% end %>
 
 <%= styled_form_tag({ controller: "/mattermost/admin_settings", action: :test }, method: :post) do %>

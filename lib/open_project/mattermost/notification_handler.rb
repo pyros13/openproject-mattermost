@@ -22,6 +22,8 @@ module OpenProject
           return unless journal
           return unless journal.try(:journable_type).to_s == "WorkPackage"
 
+          Inbound.stamp!(journal)
+
           # Web request — queue so we do not block the save. Aggregated
           # event (worker) will post even if this job never runs.
           ::Mattermost::SyncJournalJob.perform_later(journal.id)

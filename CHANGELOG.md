@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1 — 2026-12-07
+
+- Administration → Mattermost shows the loaded plugin version and has a Check plugin version button. It compares the running process with `version.rb` on disk. Administration → Plugins stays on the old number until the web and worker processes are restarted.
+
 ## 1.3.0 — 2026-12-07
 
 - The bot reads replies on the threads it created and adds them as work package comments. No Mattermost webhook is required. A comment from one private thread is copied to the other people's threads, not back to the person who wrote it. A reply in the project channel is not posted again into that same channel.

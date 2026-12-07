@@ -46,6 +46,14 @@ module OpenProject
         request(:post, "/posts/#{post_id}/pin", {})
       end
 
+      def user(user_id)
+        request(:get, "/users/#{user_id}")
+      end
+
+      def channel_posts(channel_id, since_ms:)
+        request(:get, "/channels/#{channel_id}/posts?since=#{since_ms.to_i}&per_page=100")
+      end
+
       def user_by_username(username)
         name = username.to_s.strip
         raise Error, "Mattermost username is blank" if name.blank?

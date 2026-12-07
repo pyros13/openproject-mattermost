@@ -2,10 +2,10 @@
 
 module OpenProject
   module Mattermost
-    # Everyone who should get a private Mattermost message when Inform is
-    # per-user or both: author, assignee, accountable, watchers, project
-    # members, people the work package is shared with, groups of any of
-    # those, plus extra users (updater, previous DMs).
+    # Candidate people for a private Mattermost message: author, assignee,
+    # accountable, watchers, project members, shares, and groups of those.
+    # `notified` keeps only the people whose OpenProject notification
+    # settings would include this journal. The author of the change is removed.
     class Recipients
       Member = Struct.new(:user, :username, keyword_init: true)
 
@@ -28,6 +28,13 @@ module OpenProject
 
           Member.new(user: user, username: username)
         end
+      end
+
+      def self.notified(work_package, journal, extra_users: [])
+        pool = members(work_package, extra_users: extra_users)
+        return pool if journal.nil?
+
+        NotificationAudience.filter(pool, work_package, journal)
       end
 
       def self.username_for(user)
