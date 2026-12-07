@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0 — 2026-12-07
+
+- The bot reads replies on the threads it created and adds them as work package comments. No Mattermost webhook is required. A comment from one private thread is copied to the other people's threads, not back to the person who wrote it. A reply in the project channel is not posted again into that same channel.
+- Direct messages follow each person's OpenProject notification settings. Assignee, accountable, watcher, shared, and mention still apply. Comments, creates, status, priority, and dates are sent only when that person enabled them. The author of the change is not notified.
+
 ## 1.2.9 — 2026-09-25
 
 - List, user, version, and hierarchy custom fields show their names in the card and the thread. A list value is the option label, not the option id. Numbers, dates, text, and yes/no stay as themselves.

@@ -34,7 +34,7 @@ en:
   help_mattermost_workflow_fields: "Workflows follow the work package type (Administration → Work packages → Workflow). Default fields are used until you uncheck “Use the default fields” on a type. The card and thread field lines use that list. Comments and files still follow each project's checkboxes."
   help_mattermost_channel_id: "Required for channel / both. Invite the bot, then copy Channel ID from Mattermost → channel info."
   help_mattermost_channel_name: "Optional label for humans (e.g. kitewell-release). The bot posts using the Channel ID above."
-  help_mattermost_notify_mode: "Group posts in the project channel. Per user opens a Mattermost DM with every related person: author, assignee, accountable, watchers, all project members, and people the work package is shared with (groups expanded). Both does each."
+  help_mattermost_notify_mode: "Group posts in the project channel. Per user DMs follow each person's OpenProject notification settings (assignee, accountable, watching, shared, mentions, and their checkboxes for created, comments, status, priority, and dates). A reply written in one Mattermost thread is copied to the other threads, but not back to the person who wrote it. Both does the channel and those DMs."
   help_mattermost_enable_module: "Enable the Mattermost module under Project settings → Modules, check Enabled above, and invite the bot to the channel if using group."
   help_mattermost_test_bot: "Calls Mattermost GET /users/me with the saved token. Does not post."
   help_mattermost_test_channel: "Uses the saved Inform setting. Channel only will not DM. Save Inform as DMs or both, then test. Look under Mattermost Direct Messages with the bot — bot DMs often do not ping."
