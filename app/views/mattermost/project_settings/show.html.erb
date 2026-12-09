@@ -27,6 +27,16 @@
         <%= t(:help_mattermost_notify_mode) %>
       </div>
     </div>
+    <div class="form--field">
+      <%= styled_label_tag "mattermost_project_setting_post_to_group", t(:label_mattermost_post_to_group) %>
+      <div class="form--field-container">
+        <%= hidden_field_tag "mattermost_project_setting[post_to_group]", "0" %>
+        <%= styled_check_box_tag "mattermost_project_setting[post_to_group]", "1", @setting.post_to_group? %>
+      </div>
+      <div class="form--field-instructions">
+        <%= t(:help_mattermost_post_to_group) %>
+      </div>
+    </div>
     <div class="form--field<%= " -required" if @setting.notify_group? %>">
       <%= styled_label_tag "mattermost_project_setting_channel_id", t(:label_mattermost_channel_id) %>
       <div class="form--field-container">
