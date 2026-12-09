@@ -27,11 +27,19 @@ class MattermostProjectSetting < ApplicationRecord
   end
 
   def notify_group?
-    %w[group both].include?(notify_mode)
+    %w[group both].include?(notify_mode) || post_to_group?
   end
 
   def notify_users?
     %w[users both].include?(notify_mode)
+  end
+
+  # Raw checkbox. False until the migration has added the column.
+  def post_to_group?
+    return false unless has_attribute?(:post_to_group)
+
+    value = self[:post_to_group]
+    value == true || value == 1 || %w[1 t true].include?(value.to_s)
   end
 
   def self.for_project(project)

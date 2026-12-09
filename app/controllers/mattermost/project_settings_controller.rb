@@ -61,13 +61,14 @@ module Mattermost
         :channel_id,
         :channel_name,
         :notify_mode,
+        :post_to_group,
         :bump_on_status,
         :pin_on_bump,
         :thread_comments,
         :thread_files,
         :thread_other
       )
-      %w[enabled bump_on_status pin_on_bump thread_comments thread_files thread_other].each do |key|
+      %w[enabled bump_on_status pin_on_bump thread_comments thread_files thread_other post_to_group].each do |key|
         value = permitted[key]
         permitted[key] = Array(value).last if value.is_a?(Array)
       end
