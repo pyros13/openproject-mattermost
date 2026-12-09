@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.4 — 2026-12-09
+
+- Project → Mattermost has “Post new tasks and updates to the project channel”. When it is checked, the project channel gets the new task card and later updates, including when Inform is private DMs. Private DMs are unchanged. Inform set to private DMs does not post to the channel unless this is checked.
+
 ## 1.3.3 — 2026-12-07
 
 - The task creator receives the Mattermost card, including when they created the task. The owner is treated as a watcher, which is OpenProject's default, so later changes reach them too. A comment is still not copied back to the person who wrote it.
